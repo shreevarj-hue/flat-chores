@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Flat Chore Rotation</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout: single column; three zone cards, then activity, fair share, rotation table, rules */
+  :root{
+    --bg:#f7f4ee; --card:#fffdf9; --ink:#22201c; --muted:#6f6a61; --line:#e6e0d4; --field:#fff; --th:#efeae0; --now:#fff6d9;
+    --tickline:#cfc7b8; --tickhint:#a39b8c; --onink:#fff;
+    --z1:#d9653b; --z1s:#fbe9e1; --z2:#3f7d6e; --z2s:#e1efeb; --z3:#4f62a8; --z3s:#e5e8f5;
+    --ok:#2f6b5c; --oks:#dcefe8; --warn:#8a5410; --warns:#fbecd2; --bad:#a8321f; --bads:#fbe1db;
+    --display:Fraunces,Georgia,serif; --body:Inter,system-ui,-apple-system,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+    --bg:#1b1a17; --card:#24221e; --ink:#eeeae2; --muted:#a8a196; --line:#38342d; --field:#2b2924; --th:#2e2b25; --now:#3a3221;
+    --tickline:#5a544a; --tickhint:#7f786c; --onink:#fff;
+    --z1:#e07a52; --z1s:#3a2820; --z2:#5fa592; --z2s:#1f312c; --z3:#7d8fd6; --z3s:#252b42;
+    --ok:#7cc6b0; --oks:#1f352e; --warn:#f0b866; --warns:#3a2e1a; --bad:#f28b78; --bads:#40221c; color-scheme:dark}}
+  :root[data-theme="dark"]{
+    --bg:#1b1a17; --card:#24221e; --ink:#eeeae2; --muted:#a8a196; --line:#38342d; --field:#2b2924; --th:#2e2b25; --now:#3a3221;
+    --tickline:#5a544a; --tickhint:#7f786c; --onink:#fff;
+    --z1:#e07a52; --z1s:#3a2820; --z2:#5fa592; --z2s:#1f312c; --z3:#7d8fd6; --z3s:#252b42;
+    --ok:#7cc6b0; --oks:#1f352e; --warn:#f0b866; --warns:#3a2e1a; --bad:#f28b78; --bads:#40221c; color-scheme:dark}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{color-scheme:light}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body)}
+  .wrap{max-width:980px;margin:0 auto;padding-block:36px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  h1{font-family:var(--display);font-size:34px;margin:0 0 4px;letter-spacing:-.5px;text-wrap:balance}
+  .sub{color:var(--muted);margin:0 0 18px;max-width:65ch}
+  h2{font-family:var(--display);font-size:21px;margin:38px 0 4px}
+  .h2sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+  .sync{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 18px}
+  .sync .dot{width:8px;height:8px;border-radius:50%;background:var(--tickline);flex:none}
+  .sync.ok .dot{background:var(--ok)}
+  .sync.bad{color:var(--warn);background:var(--warns);padding:6px 10px;border-radius:8px}
+  .sync.bad .dot{background:var(--warn)}
+  .names{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .names label{font-size:13px;color:var(--muted);margin-right:4px}
+  input,select{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px}
+  .names input{padding:7px 10px;width:140px;max-width:100%}
+  input:focus,select:focus{outline:2px solid var(--z2);border-color:transparent}
+  .weekbar{display:flex;align-items:center;justify-content:space-between;margin:26px 0 12px;gap:10px;flex-wrap:wrap}
+  .weekbar .title{font-family:var(--display);font-size:21px}
+  .weekbar .dates{color:var(--muted);font-size:14px}
+  .nav{display:flex;gap:6px;flex-wrap:wrap}
+  .nav button,.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+  .nav button:hover,.btn:hover{background:var(--field)}
+  button:focus-visible{outline:2px solid var(--z2);outline-offset:2px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
+  .card .head{padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .card .who{font-weight:600;font-size:18px}
+  .card .zone{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+  .status{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap;flex:none}
+  .status.ok{color:var(--ok);background:var(--oks)} .status.warn{color:var(--warn);background:var(--warns)} .status.bad{color:var(--bad);background:var(--bads)}
+  .card ul{margin:0;padding:6px 16px 16px 16px;list-style:none}
+  .card li{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+  .card li:first-child{border-top:none}
+  .freq{display:block;font-size:12px;color:var(--muted)}
+  .ticks{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .tick{width:26px;height:26px;border-radius:6px;border:1.5px solid var(--tickline);background:var(--field);cursor:pointer;padding:0;display:grid;place-items:center;font-size:12px;color:var(--tickhint);line-height:1}
+  .tick.on{border-color:transparent;color:var(--onink);font-size:14px}
+  .tick:disabled{cursor:default;opacity:.7}
+  .z1 .tick.on{background:var(--z1)} .z2 .tick.on{background:var(--z2)} .z3 .tick.on{background:var(--z3)}
+  .count{font-size:12px;color:var(--muted);margin-left:4px;font-variant-numeric:tabular-nums}
+  .count.full{color:var(--ok);font-weight:600}
+  .log{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .card li.done .task{text-decoration:line-through;color:var(--muted)}
+  .tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:12px;color:var(--muted)}
+  .tools select{font-size:12px;padding:3px 6px;max-width:100%}
+  .tools label{display:flex;align-items:center;gap:6px}
+  .linkbtn{background:none;border:none;padding:2px 0;font:inherit;font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+  .linkbtn:hover{color:var(--ink)}
+  .covered{font-size:12px;font-weight:600;color:var(--warn)}
+  .note{font-size:13px;background:var(--th);border-radius:8px;padding:6px 10px}
+  .note .meta{display:block;font-size:11px;color:var(--muted)}
+  .noteedit{display:flex;gap:6px;flex-wrap:wrap}
+  .noteedit input{flex:1 1 160px;min-width:0;padding:6px 8px;font-size:13px}
+  .noteedit .btn{padding:4px 10px;font-size:13px}
+  .z1 .head{background:var(--z1s)} .z1 .zone{color:var(--z1)}
+  .z2 .head{background:var(--z2s)} .z2 .zone{color:var(--z2)}
+  .z3 .head{background:var(--z3s)} .z3 .zone{color:var(--z3)}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px}
+  .activity{list-style:none;margin:0;padding:4px 16px}
+  .activity li{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+  .activity li:first-child{border-top:none}
+  .activity time{flex:none;width:118px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .activity .txt{min-width:0}
+  .activity .undo{color:var(--muted)}
+  .empty{color:var(--muted);font-size:14px;padding:14px 16px;margin:0}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+  table{width:100%;min-width:560px;border-collapse:collapse;background:var(--card);font-size:14px}
+  th,td{text-align:left;padding:10px 14px;border-top:1px solid var(--line)}
+  th{background:var(--th);font-weight:600;border-top:none;font-size:13px}
+  td.num{font-variant-numeric:tabular-nums}
+  td:first-child{white-space:nowrap}
+  tr.now td{background:var(--now);font-weight:600}
+  .bar{display:flex;align-items:center;gap:8px}
+  .bar .track{flex:1;min-width:60px;height:8px;border-radius:4px;background:var(--th);overflow:hidden}
+  .bar .fill{height:100%;background:var(--ok);border-radius:4px}
+  .bar .fill.warn{background:var(--warn)} .bar .fill.bad{background:var(--bad)}
+  .bar span{font-variant-numeric:tabular-nums;width:3.2em;text-align:right}
+  .pill{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:middle}
+  .rules{padding:6px 18px}
+  .rules p{margin:10px 0;font-size:14px;max-width:70ch}
+  @media(max-width:480px){.activity time{width:92px}}
+</style>
+<style>
+  .gate{max-width:380px;margin:12vh auto 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
+  .gate h1{font-size:28px}
+  .gate p{color:var(--muted);margin:6px 0 16px}
+  .gate form{display:flex;gap:8px}
+  .gate input{flex:1;min-width:0;padding:10px 12px;font-size:20px;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}
+  .gate .err{color:var(--bad);font-size:14px;min-height:1.5em;margin:10px 0 0}
+  .pick{display:grid;gap:8px}
+  .pick button{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:10px;padding:12px;font:inherit;font-weight:600;cursor:pointer;text-align:left}
+  .pick button:hover{border-color:var(--z2)}
+  .primary{background:var(--z2);color:var(--onink);border:none;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .me{font-size:13px;color:var(--muted);margin:0 0 18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .me b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap" id="gate" hidden>
+  <div class="gate">
+    <h1>Flat Chores</h1>
+    <div id="pinStep">
+      <p>Enter the flat PIN. You only need to do this once on each phone.</p>
+      <form id="pinForm"><input id="pin" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Flat PIN"><button class="primary" type="submit">Open</button></form>
+      <p class="err" id="pinErr" role="alert"></p>
+    </div>
+    <div id="whoStep" hidden>
+      <p>Who are you? Your ticks will be saved under this name.</p>
+      <div class="pick" id="pick"></div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <h1>Flat Chore Rotation</h1>
+  <p class="sub">Three groups of chores, three flatmates. Groups rotate every two weeks, on a Monday. Tick a box each time you do a task. If someone else does it for you, set "Done by" so they get the credit. Bathrooms and your own dishes are on you.</p>
+  <div class="me"><span>You're <b id="meName"></b></span><button class="linkbtn" id="switchMe" type="button">Not you?</button></div>
+  <div class="sync" id="sync" role="status"><span class="dot"></span><span id="syncText">Loading…</span></div>
+
+  <div class="names">
+    <label for="n0">Flatmates:</label>
+    <input id="n0" value="Shloka" aria-label="Flatmate 1"><input id="n1" value="Sanaya" aria-label="Flatmate 2"><input id="n2" value="Shreevar" aria-label="Flatmate 3">
+  </div>
+
+  <div class="weekbar">
+    <div><div class="title" id="wkTitle">This week</div><div class="dates" id="wkDates"></div></div>
+    <div class="nav"><button id="prev" type="button">← Prev</button><button id="today" type="button">This week</button><button id="next" type="button">Next →</button></div>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <h2 id="actTitle">Activity this week</h2>
+  <p class="h2sub">Every tick, untick, swap and note, newest first. Nothing is ever erased from here.</p>
+  <div class="panel" id="activity"><p class="empty">No activity yet.</p></div>
+
+  <h2>Fair share</h2>
+  <p class="h2sub" id="fairSub"></p>
+  <div class="tablewrap"><table><thead><tr><th>Flatmate</th><th>Their chores done</th><th>Covered for others</th><th>Got covered</th></tr></thead><tbody id="fair"></tbody></table></div>
+
+  <h2>Upcoming rotations</h2>
+  <p class="h2sub">Who has which group, two weeks at a time.</p>
+  <div class="tablewrap">
+  <table><thead><tr><th>Two weeks from</th><th><span class="pill" style="background:var(--z1)"></span>Kitchen surfaces &amp; hallway</th><th><span class="pill" style="background:var(--z2)"></span>Kitchen floor &amp; towels</th><th><span class="pill" style="background:var(--z3)"></span>Trash, downstairs floor &amp; dish drying</th></tr></thead><tbody id="tbody"></tbody></table>
+  </div>
+
+  <h2>House rules</h2>
+  <div class="panel rules">
+    <p><b>Deadline:</b> each week's tasks done by Sunday night. Groups switch every second Monday.</p>
+    <p><b>Dishes:</b> everyone washes their own and leaves them on the rack. Drying and putting away is part of the rotation.</p>
+    <p><b>Clean as you go:</b> after cooking or eating, wipe down the hob, counter and table you used and leave the kitchen how you'd like to find it.</p>
+    <p><b>Empty sink:</b> no dishes, pans or utensils left sitting in the sink. Wash them straight away.</p>
+    <p><b>Shared spaces stay clear:</b> take your things back to your room. Don't leave bags, shoes, clothes or groceries lying around the hall or kitchen.</p>
+    <p><b>Swaps:</b> fine if you're travelling or busy. Agree it in the group chat first, set "Done by" on the task, and return the favour.</p>
+  </div>
+</div>
+
+<script>
+const API="https://ejxazkzsxlzuysvgbjqt.supabase.co/rest/v1/rpc/";
+const KEY="sb_publishable_mHI3NBn5UYAlCJ7vwWnVlg_0etS6Hxj";
+const ZONES=[
+  {cls:"z1",name:"Kitchen surfaces & hallway",tasks:[
+    ["Clean the kitchen tops","3–4 times a week",4],
+    ["Clean the dining table","Twice a week",2],
+    ["Sweep and mop the floor between Sanaya's and Shreevar's rooms","Once a week",1]]},
+  {cls:"z2",name:"Kitchen floor & towels",tasks:[
+    ["Sweep the kitchen floor","Twice a week",2],
+    ["Mop the kitchen floor","Twice a week",2],
+    ["Wash and replace kitchen towels","Once a week",1]]},
+  {cls:"z3",name:"Trash, downstairs & dish drying",tasks:[
+    ["Take out the trash","Twice a week",2],
+    ["Put new trash bags in the bins","Every time the trash goes out",2],
+    ["Sweep and mop the downstairs apartment floor","Once a week",1],
+    ["Dry the dishes on the rack and put them away","Once a day",7]]}
+];
+const ZONE_BY_CLS={z1:ZONES[0],z2:ZONES[1],z3:ZONES[2]};
+const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const ANCHOR=new Date(2026,10,9); // Monday 9 Nov 2026 starts rotation 0
+const DAY=864e5, PERIOD=2, HISTORY_WEEKS=6, POLL_MS=10000;
+let offset=0;
+
+/* ---------- local device memory ---------- */
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let PIN=ls.get("fc-pin"), ME=ls.get("fc-me")===null?null:Number(ls.get("fc-me"));
+
+/* ---------- helpers ---------- */
+function names(){return [0,1,2].map(i=>document.getElementById("n"+i).value.trim()||("Flatmate "+(i+1)))}
+function weekIndex(d){return Math.round((d-ANCHOR)/(7*DAY))}
+function block(w){return Math.floor(w/PERIOD)}
+function thisMonday(){const d=new Date();d.setHours(0,0,0,0);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return d}
+function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x}
+const mod3=x=>((x%3)+3)%3;
+function zoneFor(p,b){return mod3(p+b)}
+function personFor(z,b){return mod3(z-b)}
+const fmt=d=>d.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+const fmtWhen=iso=>{const d=new Date(iso);if(isNaN(d))return"";return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})+", "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})};
+const fmtShort=iso=>{const d=new Date(iso);if(isNaN(d))return"";return d.toLocaleDateString("en-GB",{weekday:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})};
+const tickKey=(w,cls,i,k)=>`w${w}_${cls}_${i}_${k}`;
+const taskKey=(w,cls,i)=>`w${w}_${cls}_${i}`;
+const curWeek=()=>weekIndex(thisMonday());
+const shownWeek=()=>weekIndex(addDays(thisMonday(),offset*7));
+const nameOf=i=>Number.isInteger(i)&&i>=0&&i<3?names()[i]:"Someone";
+const first=s=>String(s).split(" ")[0];
+
+/* ---------- server ---------- */
+async function rpc(fn,args){
+  const r=await fetch(API+fn,{method:"POST",headers:{"apikey":KEY,"Content-Type":"application/json"},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error("http "+r.status);
+  const j=await r.json();
+  if(j&&j.status==="bad_pin"){forgetPin();throw new Error("bad_pin")}
+  if(j&&j.status==="locked"){setSync("bad","Too many wrong PINs. Try again in 15 minutes.");throw new Error("locked")}
+  if(j&&j.status&&j.status!=="ok")throw new Error(j.status);
+  return j;
+}
+function forgetPin(){PIN=null;ls.del("fc-pin");showGate()}
+
+/* ---------- state ---------- */
+const ticks=new Map(), covers=new Map(), notes=new Map();
+let events=[], editing=null, draft="", pending=0, loadedOnce=false, pollTimer=null, namesDirty=false;
+
+function setSync(kind,text){document.getElementById("sync").className="sync "+(kind||"");document.getElementById("syncText").textContent=text}
+
+async function load(){
+  if(!PIN)return;
+  const cw=curWeek(), sw=shownWeek();
+  const lo=Math.min(Math.max(0,cw-HISTORY_WEEKS+1),sw), hi=Math.max(cw,sw);
+  try{
+    const j=await rpc("chores_state",{p_pin:PIN,p_lo:lo,p_hi:hi,p_week:sw});
+    if(pending>0||shownWeek()!==sw)return; // don't overwrite while a save is in flight
+    ticks.clear();(j.ticks||[]).forEach(t=>ticks.set(t.key,{on:!!t.on,at:t.at,by:t.by}));
+    covers.clear();(j.covers||[]).forEach(c=>covers.set(c.key,c.who));
+    notes.clear();(j.notes||[]).forEach(n=>notes.set(n.key,{text:n.text,at:n.at,by:n.by}));
+    events=j.events||[];
+    if(j.names&&!namesDirty)[0,1,2].forEach(i=>{const el=document.getElementById("n"+i);const v=j.names["n"+i];if(typeof v==="string"&&v&&document.activeElement!==el)el.value=v});
+    loadedOnce=true;
+    setSync("ok","Live: updates every few seconds for everyone");
+    render();renderActivity();
+  }catch(e){
+    if(e.message!=="bad_pin"&&e.message!=="locked")setSync("bad",loadedOnce?"Can't reach the server. Showing the last saved ticks.":"Can't reach the server. Check your connection.");
+  }
+}
+function startPolling(){clearInterval(pollTimer);pollTimer=setInterval(()=>{if(!document.hidden)load()},POLL_MS)}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&PIN)load()});
+
+async function save(fn,args,what){
+  pending++;
+  try{await rpc(fn,Object.assign({p_pin:PIN},args));setSync("ok","Saved")}
+  catch(e){if(e.message!=="bad_pin"&&e.message!=="locked")setSync("bad",what+" didn't save. Check your connection and try again.")}
+  finally{pending--;if(pending===0)load()}
+}
+
+function writeTick(w,cls,i,k,on){
+  const key=tickKey(w,cls,i,k);
+  ticks.set(key,{on,at:on?new Date().toISOString():null,by:on?ME:null});render();
+  const t=ZONE_BY_CLS[cls].tasks[i];
+  save("chores_tick",{p_key:key,p_w:w,p_on:on,p_by:ME,p_task:t[0],p_detail:t[2]===7?DAYS[k]:"box "+(k+1)+" of "+t[2]},"That tick");
+}
+function writeCover(w,cls,i,who,assigned){
+  const key=taskKey(w,cls,i), n=names(), clear=who===assigned;
+  if(clear)covers.delete(key);else covers.set(key,who);render();
+  save("chores_cover",{p_key:key,p_w:w,p_who:clear?null:who,p_by:ME,p_task:ZONE_BY_CLS[cls].tasks[i][0],p_detail:clear?"back to "+n[assigned]:n[who]+" (covering for "+n[assigned]+")"},"That swap");
+}
+function writeNote(w,cls,i,text){
+  const key=taskKey(w,cls,i);text=text.trim().slice(0,280);
+  const had=notes.has(key);
+  if(text)notes.set(key,{text,at:new Date().toISOString(),by:ME});else notes.delete(key);
+  editing=null;render();
+  if(!text&&!had)return;
+  save("chores_note",{p_key:key,p_w:w,p_text:text,p_by:ME,p_task:ZONE_BY_CLS[cls].tasks[i][0]},"That note");
+}
+let nameTimer=null;
+function queueNameSave(){
+  namesDirty=true;clearTimeout(nameTimer);
+  nameTimer=setTimeout(async()=>{
+    const v=[0,1,2].map(i=>document.getElementById("n"+i).value);
+    await save("chores_names",{p_n0:v[0],p_n1:v[1],p_n2:v[2]},"Names");
+    namesDirty=false;
+  },800);
+}
+
+/* ---------- derived ---------- */
+function taskDone(w,cls,i,total){let c=0;for(let k=0;k<total;k++){const t=ticks.get(tickKey(w,cls,i,k));if(t&&t.on)c++}return c}
+function cardStatus(w,z){
+  const cw=curWeek();
+  if(w>cw)return null;
+  let T=0,D=0;
+  z.tasks.forEach((t,i)=>{const total=t[2]||1;T+=total;D+=Math.min(total,taskDone(w,z.cls,i,total))});
+  if(D>=T)return["ok","All done"];
+  if(w<cw)return["bad","Missed "+(T-D)];
+  const day=(new Date().getDay()+6)%7;
+  if(day===6)return["bad","Due tonight · "+(T-D)+" left"];
+  const expected=Math.floor(T*(day+1)/7);
+  return D>=expected?["ok","On track"]:["warn","Behind by "+(expected-D)];
+}
+function fairShare(){
+  const cw=curWeek(), lo=Math.max(0,cw-HISTORY_WEEKS+1);
+  const owed=[0,0,0],done=[0,0,0],coveredFor=[0,0,0],gotCovered=[0,0,0];
+  for(let w=lo;w<=cw;w++){
+    const b=block(w);
+    for(let p=0;p<3;p++){
+      const z=ZONES[zoneFor(p,b)];
+      z.tasks.forEach((t,i)=>{
+        const total=t[2]||1, c=Math.min(total,taskDone(w,z.cls,i,total));
+        owed[p]+=total; done[p]+=c;
+        const cv=covers.get(taskKey(w,z.cls,i));
+        if(cv!==undefined&&cv!==p&&c>0){gotCovered[p]+=c;coveredFor[cv]+=c}
+      });
+    }
+  }
+  return {lo,cw,owed,done,coveredFor,gotCovered};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const n=names();
+  document.getElementById("meName").textContent=nameOf(ME);
+  const mon=addDays(thisMonday(),offset*7), sun=addDays(mon,6);
+  const w=weekIndex(mon), b=block(w);
+  const wk=((w%PERIOD)+PERIOD)%PERIOD+1;
+  document.getElementById("wkTitle").textContent=(offset===0?"This week":offset===1?"Next week":offset===-1?"Last week":"Week of "+fmt(mon));
+  document.getElementById("wkDates").textContent=fmt(mon)+" – "+fmt(sun)+" "+sun.getFullYear()+" · week "+wk+" of 2 in this rotation";
+  document.getElementById("actTitle").textContent=offset===0?"Activity this week":"Activity, week of "+fmt(mon);
+  const g=document.getElementById("grid");g.innerHTML="";
+  let focusEl=null;
+  for(let p=0;p<3;p++){
+    const z=ZONES[zoneFor(p,b)];
+    const card=document.createElement("div");card.className="card "+z.cls;
+    card.innerHTML=`<div class="head"><div><div class="zone">${esc(z.name)}</div><div class="who"></div></div></div><ul></ul>`;
+    card.querySelector(".who").textContent=n[p];
+    const st=cardStatus(w,z);
+    if(st){const s=document.createElement("span");s.className="status "+st[0];s.textContent=st[1];card.querySelector(".head").appendChild(s)}
+    const ul=card.querySelector("ul");
+    z.tasks.forEach((t,i)=>{
+      const total=t[2]||1, tk=taskKey(w,z.cls,i);
+      const li=document.createElement("li");
+      li.innerHTML=`<div><span class="task"></span><span class="freq"></span></div><div class="ticks"></div>`;
+      li.querySelector(".task").textContent=t[0];
+      li.querySelector(".freq").textContent=t[1];
+      const box=li.querySelector(".ticks");
+      let c=0; const log=[];
+      for(let k=0;k<total;k++){
+        const key=tickKey(w,z.cls,i,k);
+        const s=ticks.get(key); const on=!!(s&&s.on); if(on)c++;
+        const btn=document.createElement("button");btn.type="button";btn.className="tick"+(on?" on":"");
+        const label=total===7?DAYS[k]:"Done ("+(k+1)+")";
+        const who=on&&Number.isInteger(s.by)?n[s.by]:"";
+        const when=on&&s.at?fmtWhen(s.at):"";
+        if(on&&s.at)log.push({at:s.at,who});
+        const tip=label+(when?" · ticked "+when+(who?" by "+who:""):"");
+        btn.title=tip;btn.setAttribute("aria-label",t[0]+": "+tip);btn.setAttribute("aria-pressed",on?"true":"false");
+        btn.textContent=on?"✓":(total===7?label[0]:"");
+        btn.onclick=()=>{const cur=ticks.get(key);writeTick(w,z.cls,i,k,!(cur&&cur.on))};
+        box.appendChild(btn);
+      }
+      const cnt=document.createElement("span");cnt.className="count"+(c>=total?" full":"");cnt.textContent=c+" of "+total+" done";
+      box.appendChild(cnt);
+      li.classList.toggle("done",c>=total);
+      if(log.length){
+        log.sort((a,b)=>a.at<b.at?-1:1);
+        const lg=document.createElement("div");lg.className="log";
+        lg.textContent="Ticked: "+log.map(e=>fmtShort(e.at)+(e.who?" ("+first(e.who)+")":"")).join(" · ");
+        li.appendChild(lg);
+      }
+      const note=notes.get(tk);
+      if(editing===tk){
+        const ed=document.createElement("div");ed.className="noteedit";
+        const inp=document.createElement("input");inp.id="note-"+tk;inp.maxLength=280;inp.placeholder="e.g. out of bin bags";inp.value=draft;inp.setAttribute("aria-label","Note for "+t[0]);
+        inp.oninput=()=>{draft=inp.value};
+        inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();writeNote(w,z.cls,i,inp.value)}else if(e.key==="Escape"){editing=null;render()}};
+        const sv=document.createElement("button");sv.type="button";sv.className="btn";sv.textContent="Save";sv.onclick=()=>writeNote(w,z.cls,i,inp.value);
+        const cc=document.createElement("button");cc.type="button";cc.className="btn";cc.textContent="Cancel";cc.onclick=()=>{editing=null;render()};
+        ed.append(inp,sv,cc);li.appendChild(ed);focusEl=inp;
+      }else if(note){
+        const nd=document.createElement("div");nd.className="note";nd.textContent=note.text;
+        const meta=document.createElement("span");meta.className="meta";meta.textContent=(Number.isInteger(note.by)?first(n[note.by])+", ":"")+(note.at?fmtShort(note.at):"");
+        nd.appendChild(meta);li.appendChild(nd);
+      }
+      const tools=document.createElement("div");tools.className="tools";
+      const cv=covers.get(tk);
+      const lab=document.createElement("label");lab.append("Done by");
+      const sel=document.createElement("select");sel.id="cover-"+tk;
+      [p,...[0,1,2].filter(x=>x!==p)].forEach(x=>{const o=document.createElement("option");o.value=String(x);o.textContent=x===p?n[x]:n[x]+" (covering)";sel.appendChild(o)});
+      sel.value=String(cv!==undefined?cv:p);
+      sel.onchange=()=>writeCover(w,z.cls,i,Number(sel.value),p);
+      lab.appendChild(sel);tools.appendChild(lab);
+      if(cv!==undefined&&cv!==p){const cvs=document.createElement("span");cvs.className="covered";cvs.textContent=n[cv]+" covered this";tools.appendChild(cvs)}
+      if(editing!==tk){
+        const nb=document.createElement("button");nb.type="button";nb.className="linkbtn";nb.textContent=note?"Edit note":"Add note";
+        nb.onclick=()=>{editing=tk;draft=note?note.text:"";render()};
+        tools.appendChild(nb);
+      }
+      li.appendChild(tools);ul.appendChild(li);
+    });
+    g.appendChild(card);
+  }
+  if(focusEl){focusEl.focus();const L=focusEl.value.length;try{focusEl.setSelectionRange(L,L)}catch(e){}}
+
+  const base=block(curWeek());let rows="";
+  for(let k=0;k<6;k++){const bb=base+k;const d=addDays(ANCHOR,bb*PERIOD*7);
+    rows+=`<tr class="${bb===b?"now":""}"><td>${fmt(d)}</td>${[0,1,2].map(z=>`<td>${esc(n[personFor(z,bb)])}</td>`).join("")}</tr>`}
+  document.getElementById("tbody").innerHTML=rows;
+
+  const f=fairShare(), span=f.cw-f.lo+1;
+  document.getElementById("fairSub").textContent=`Last ${span} week${span>1?"s":""} (from ${fmt(addDays(ANCHOR,f.lo*7))}), including this week so far. Swaps count toward whoever actually did the task.`;
+  let fr="";
+  for(let p=0;p<3;p++){
+    const pct=f.owed[p]?Math.round(100*f.done[p]/f.owed[p]):0, cls=pct>=80?"":pct>=50?" warn":" bad";
+    fr+=`<tr><td>${esc(n[p])}</td><td><div class="bar"><div class="track"><div class="fill${cls}" style="width:${pct}%"></div></div><span>${pct}%</span></div></td><td class="num">${f.coveredFor[p]}</td><td class="num">${f.gotCovered[p]}</td></tr>`;
+  }
+  document.getElementById("fair").innerHTML=fr;
+}
+
+function renderActivity(){
+  const el=document.getElementById("activity");el.innerHTML="";
+  if(!events.length){const p=document.createElement("p");p.className="empty";p.textContent="No activity yet this week. Tick a box above and it shows up here with the date and time.";el.appendChild(p);return}
+  const ul=document.createElement("ul");ul.className="activity";
+  events.slice(0,40).forEach(e=>{
+    const li=document.createElement("li");
+    const t=document.createElement("time");t.dateTime=e.at;t.textContent=fmtWhen(e.at);
+    const tx=document.createElement("span");tx.className="txt";
+    const who=first(nameOf(e.by)), task=String(e.task||"a task"), det=String(e.detail||"");
+    let msg;
+    switch(e.type){
+      case"tick":msg=`${who} ticked “${task}” (${det})`;break;
+      case"untick":msg=`${who} unticked “${task}” (${det})`;tx.classList.add("undo");break;
+      case"cover":msg=`${who} set “${task}” as done by ${det}`;break;
+      case"note":msg=`${who} noted on “${task}”: ${det}`;break;
+      case"unnote":msg=`${who} cleared the note on “${task}”`;break;
+      default:msg=`${who} changed “${task}”`;
+    }
+    tx.textContent=msg;li.append(t,tx);ul.appendChild(li);
+  });
+  el.appendChild(ul);
+}
+
+/* ---------- gate: PIN, then who are you ---------- */
+function showGate(){
+  document.getElementById("app").hidden=true;document.getElementById("gate").hidden=false;
+  const needPin=!PIN;
+  document.getElementById("pinStep").hidden=!needPin;document.getElementById("whoStep").hidden=needPin;
+  if(needPin){document.getElementById("pin").value="";document.getElementById("pin").focus()}
+  else{
+    const pick=document.getElementById("pick");pick.innerHTML="";
+    names().forEach((nm,i)=>{const b=document.createElement("button");b.type="button";b.textContent="I'm "+nm;b.onclick=()=>{ME=i;ls.set("fc-me",String(i));showApp()};pick.appendChild(b)});
+  }
+}
+function showApp(){
+  document.getElementById("gate").hidden=true;document.getElementById("app").hidden=false;
+  render();renderActivity();load();startPolling();
+}
+document.getElementById("pinForm").onsubmit=async e=>{
+  e.preventDefault();
+  const v=document.getElementById("pin").value.trim(), err=document.getElementById("pinErr");
+  err.textContent="Checking…";
+  try{
+    const r=await fetch(API+"chores_check",{method:"POST",headers:{"apikey":KEY,"Content-Type":"application/json"},body:JSON.stringify({p_pin:v})});
+    const j=await r.json();
+    if(j.status==="ok"){PIN=v;ls.set("fc-pin",v);err.textContent="";
+      try{const s=await rpc("chores_state",{p_pin:PIN,p_lo:0,p_hi:0,p_week:0});if(s.names)[0,1,2].forEach(i=>{if(s.names["n"+i])document.getElementById("n"+i).value=s.names["n"+i]})}catch(x){}
+      ME===null?showGate():showApp();}
+    else if(j.status==="locked")err.textContent="Too many wrong tries. Wait 15 minutes and try again.";
+    else err.textContent="That PIN isn't right. Check the group chat for it.";
+  }catch(x){err.textContent="Can't reach the server. Check your connection and try again."}
+};
+document.getElementById("switchMe").onclick=()=>{ME=null;ls.del("fc-me");clearInterval(pollTimer);showGate()};
+
+[0,1,2].forEach(i=>{const el=document.getElementById("n"+i);el.oninput=()=>{render();renderActivity();queueNameSave()}});
+document.getElementById("prev").onclick=()=>{offset--;editing=null;events=[];render();renderActivity();load()};
+document.getElementById("next").onclick=()=>{offset++;editing=null;events=[];render();renderActivity();load()};
+document.getElementById("today").onclick=()=>{offset=0;editing=null;events=[];render();renderActivity();load()};
+
+if(PIN&&ME!==null)showApp();else showGate();
+</script>
+</body>
+</html>
