@@ -94,6 +94,20 @@
   .activity .txt{min-width:0}
   .activity .undo{color:var(--muted)}
   .empty{color:var(--muted);font-size:14px;padding:14px 16px;margin:0}
+  .extras{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:999px;padding:7px 13px;font:inherit;font-size:14px;cursor:pointer}
+  .chip:hover{border-color:var(--z2)}
+  .chip:disabled{opacity:.5;cursor:default}
+  .extraform{display:flex;gap:8px;flex-wrap:wrap}
+  .extraform input{flex:1 1 200px;min-width:0;padding:9px 11px}
+  .xlist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .xlist li{display:flex;gap:12px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .xlist li:last-child{border-bottom:none}
+  .xlist time{flex:none;width:92px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .xlist .txt{flex:1;min-width:0}
+  .xlist .who{font-weight:600}
+  .xlist .empty{padding:10px 0}
   .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
   table{width:100%;min-width:560px;border-collapse:collapse;background:var(--card);font-size:14px}
   th,td{text-align:left;padding:10px 14px;border-top:1px solid var(--line)}
@@ -159,13 +173,24 @@
   </div>
   <div class="grid" id="grid"></div>
 
+  <h2>Extra tasks</h2>
+  <p class="h2sub">Did something that isn't on anyone's card? Log it here so it counts.</p>
+  <div class="panel extras">
+    <div class="chips" id="extraChips"></div>
+    <form class="extraform" id="extraForm">
+      <input id="extraText" maxlength="80" placeholder="Something else, e.g. cleaned the fridge" aria-label="Describe the extra task" autocomplete="off">
+      <button class="primary" type="submit">Log it</button>
+    </form>
+    <div id="extraList"></div>
+  </div>
+
   <h2 id="actTitle">Activity this week</h2>
-  <p class="h2sub">Every tick, untick, swap and note, newest first. Nothing is ever erased from here.</p>
+  <p class="h2sub">Every tick, untick, swap, note and extra task, newest first. Nothing is ever erased from here.</p>
   <div class="panel" id="activity"><p class="empty">No activity yet.</p></div>
 
   <h2>Fair share</h2>
   <p class="h2sub" id="fairSub"></p>
-  <div class="tablewrap"><table><thead><tr><th>Flatmate</th><th>Their chores done</th><th>Covered for others</th><th>Got covered</th></tr></thead><tbody id="fair"></tbody></table></div>
+  <div class="tablewrap"><table><thead><tr><th>Flatmate</th><th>Their chores done</th><th>Covered for others</th><th>Got covered</th><th>Extras</th></tr></thead><tbody id="fair"></tbody></table></div>
 
   <h2>Upcoming rotations</h2>
   <p class="h2sub">Who has which group, two weeks at a time.</p>
@@ -255,8 +280,9 @@ async function load(){
   const cw=curWeek(), sw=shownWeek();
   const lo=Math.min(Math.max(0,cw-HISTORY_WEEKS+1),sw), hi=Math.max(cw,sw);
   try{
-    const j=await rpc("chores_state",{p_pin:PIN,p_lo:lo,p_hi:hi,p_week:sw});
+    const [j,x]=await Promise.all([rpc("chores_state",{p_pin:PIN,p_lo:lo,p_hi:hi,p_week:sw}),rpc("chores_extras",{p_pin:PIN,p_lo:lo,p_hi:hi}).catch(()=>null)]);
     if(pending>0||shownWeek()!==sw)return; // don't overwrite while a save is in flight
+    if(x&&Array.isArray(x.extras))extras=x.extras;
     ticks.clear();(j.ticks||[]).forEach(t=>ticks.set(t.key,{on:!!t.on,at:t.at,by:t.by}));
     covers.clear();(j.covers||[]).forEach(c=>covers.set(c.key,c.who));
     notes.clear();(j.notes||[]).forEach(n=>notes.set(n.key,{text:n.text,at:n.at,by:n.by}));
@@ -290,6 +316,42 @@ function writeCover(w,cls,i,who,assigned){
   if(clear)covers.delete(key);else covers.set(key,who);render();
   save("chores_cover",{p_key:key,p_w:w,p_who:clear?null:who,p_by:ME,p_task:ZONE_BY_CLS[cls].tasks[i][0],p_detail:clear?"back to "+n[assigned]:n[who]+" (covering for "+n[assigned]+")"},"That swap");
 }
+const EXTRA_PRESETS=["Loaded the dishwasher","Emptied the dishwasher","Took the trash out","Cleaned the hall tables","Wiped the hob","Cleaned the microwave"];
+let extras=[];
+function addExtra(task){
+  task=String(task||"").trim().slice(0,80);
+  if(!task)return;
+  const w=curWeek();
+  extras=[{id:"tmp"+Date.now(),w,task,at:new Date().toISOString(),by:ME},...extras];
+  render();
+  save("chores_extra_add",{p_w:w,p_task:task,p_by:ME},"That extra task");
+}
+function removeExtra(id){
+  extras=extras.filter(e=>e.id!==id);render();
+  if(typeof id==="number")save("chores_extra_remove",{p_id:id,p_by:ME},"Removing that");
+}
+function renderExtras(){
+  const chips=document.getElementById("extraChips");
+  if(!chips.childElementCount){
+    EXTRA_PRESETS.forEach(t=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent="+ "+t;b.onclick=()=>{addExtra(t);b.disabled=true;setTimeout(()=>b.disabled=false,1500)};chips.appendChild(b)});
+  }
+  const sw=shownWeek(), list=document.getElementById("extraList");list.innerHTML="";
+  const mine=extras.filter(e=>e.w===sw);
+  if(!mine.length){const p=document.createElement("p");p.className="empty";p.textContent=offset===0?"Nothing extra logged this week yet. Tap one above or type your own.":"No extra tasks logged that week.";list.appendChild(p);return}
+  const ul=document.createElement("ul");ul.className="xlist";
+  mine.forEach(e=>{
+    const li=document.createElement("li");
+    const t=document.createElement("time");t.dateTime=e.at;t.textContent=fmtShort(e.at);
+    const tx=document.createElement("span");tx.className="txt";
+    const w=document.createElement("span");w.className="who";w.textContent=first(nameOf(e.by));
+    tx.append(w," "+e.task.charAt(0).toLowerCase()+e.task.slice(1));
+    const rm=document.createElement("button");rm.type="button";rm.className="linkbtn";rm.textContent="Remove";rm.setAttribute("aria-label","Remove: "+e.task);
+    rm.onclick=()=>{if(rm.dataset.armed){removeExtra(e.id)}else{rm.dataset.armed="1";rm.textContent="Tap again to remove";setTimeout(()=>{if(rm.isConnected){delete rm.dataset.armed;rm.textContent="Remove"}},3000)}};
+    li.append(t,tx,rm);ul.appendChild(li);
+  });
+  list.appendChild(ul);
+}
+
 function writeNote(w,cls,i,text){
   const key=taskKey(w,cls,i);text=text.trim().slice(0,280);
   const had=notes.has(key);
@@ -337,7 +399,9 @@ function fairShare(){
       });
     }
   }
-  return {lo,cw,owed,done,coveredFor,gotCovered};
+  const extraCount=[0,0,0];
+  extras.forEach(e=>{if(e.w>=lo&&e.w<=cw&&Number.isInteger(e.by)&&e.by>=0&&e.by<3)extraCount[e.by]++});
+  return {lo,cw,owed,done,coveredFor,gotCovered,extraCount};
 }
 
 /* ---------- render ---------- */
@@ -435,9 +499,10 @@ function render(){
   let fr="";
   for(let p=0;p<3;p++){
     const pct=f.owed[p]?Math.round(100*f.done[p]/f.owed[p]):0, cls=pct>=80?"":pct>=50?" warn":" bad";
-    fr+=`<tr><td>${esc(n[p])}</td><td><div class="bar"><div class="track"><div class="fill${cls}" style="width:${pct}%"></div></div><span>${pct}%</span></div></td><td class="num">${f.coveredFor[p]}</td><td class="num">${f.gotCovered[p]}</td></tr>`;
+    fr+=`<tr><td>${esc(n[p])}</td><td><div class="bar"><div class="track"><div class="fill${cls}" style="width:${pct}%"></div></div><span>${pct}%</span></div></td><td class="num">${f.coveredFor[p]}</td><td class="num">${f.gotCovered[p]}</td><td class="num">${f.extraCount[p]}</td></tr>`;
   }
   document.getElementById("fair").innerHTML=fr;
+  renderExtras();
 }
 
 function renderActivity(){
@@ -456,6 +521,8 @@ function renderActivity(){
       case"cover":msg=`${who} set “${task}” as done by ${det}`;break;
       case"note":msg=`${who} noted on “${task}”: ${det}`;break;
       case"unnote":msg=`${who} cleared the note on “${task}”`;break;
+      case"extra":msg=`${who} did an extra task: ${task}`;break;
+      case"unextra":msg=`${who} removed the extra task “${task}”`;tx.classList.add("undo");break;
       default:msg=`${who} changed “${task}”`;
     }
     tx.textContent=msg;li.append(t,tx);ul.appendChild(li);
@@ -492,6 +559,7 @@ document.getElementById("pinForm").onsubmit=async e=>{
     else err.textContent="That PIN isn't right. Check the group chat for it.";
   }catch(x){err.textContent="Can't reach the server. Check your connection and try again."}
 };
+document.getElementById("extraForm").onsubmit=e=>{e.preventDefault();const el=document.getElementById("extraText");addExtra(el.value);el.value=""};
 document.getElementById("switchMe").onclick=()=>{ME=null;ls.del("fc-me");clearInterval(pollTimer);showGate()};
 
 [0,1,2].forEach(i=>{const el=document.getElementById("n"+i);el.oninput=()=>{render();renderActivity();queueNameSave()}});
